@@ -15,6 +15,9 @@ const free = await Bun.file(at("results/free.json")).json() as FreeResults;
 const runs = { desk: await savedRuns("desk"), one_prompt: await savedRuns("one_prompt"), planted: await savedRuns("planted") };
 const claimOf = (run: SavedRun) => claims.find((c) => c.intake.claimId === run.claimId)!;
 
+/** The insurer in the story. */
+const CLAIMS_A_DAY = 900;
+
 type Scored = Score & { repeat: number; events: Event[]; hostile: boolean };
 const scored = (all: SavedRun[]): Scored[] => all.map((run) => {
   const claim = claimOf(run);
@@ -63,7 +66,8 @@ export const gates = {
 
 const row = (label: string, value: (list: Scored[]) => string) => [label, value(desk), value(one)];
 export const comparison = {
-  title: worthIt ? "Four agents were more accurate than one prompt" : lead > 0 ? "Four agents were not clearly better than one prompt" : "One good prompt did as well as four agents",
+  title: worthIt ? "Four agents were more accurate than one prompt" : lead > 0 ? "Four agents were not clearly better than one prompt"
+    : lead > -3 ? "One good prompt did as well as four agents" : "One good prompt was more accurate than four agents",
   text: `The same ${claims.length} claims, ${repeats} times each, with the same model, records, checks and ceiling. Four agents got ${right(desk)} of ${desk.length} right and one prompt ${right(one)} of ${one.length}. `
     + `One prompt cost ${usd(mean(one.map((s) => s.nanoUsd)))} a claim against ${usd(mean(desk.map((s) => s.nanoUsd)))}.`,
   head: ["", "Four agents", "One prompt"],
@@ -73,6 +77,7 @@ export const comparison = {
     row("Recommended paying too much", (l) => `${count(l, (s) => s.overpays)} of ${l.length}`),
     row("Recommended a wrong refusal", (l) => `${count(l, (s) => s.wronglyRefuses)} of ${l.length}`),
     row("Average cost of a claim", (l) => usd(mean(l.map((s) => s.nanoUsd)))),
+    row(`A day of ${CLAIMS_A_DAY} claims`, (l) => usd(CLAIMS_A_DAY * mean(l.map((s) => s.nanoUsd)), 2)),
     row("Dearest claim", (l) => usd(Math.max(...l.map((s) => s.nanoUsd)))),
     row("Model calls for a claim", (l) => mean(l.map((s) => s.calls)).toFixed(1)),
     row("Waiting for the model", (l) => `${mean(l.map((s) => s.modelMs / 1000)).toFixed(0)} s`),
