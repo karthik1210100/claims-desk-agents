@@ -69,8 +69,9 @@ ${JUDGE}`,
 
 export const SCHEMAS: Record<Agent, z.ZodType> = { extractor: Extraction, investigator: Findings, reviewer: Review, one_prompt: OnePass };
 
+/** "<" is shown as "‹", so that no line of a document can look like the start or the end of a block. */
 const showDocuments = (intake: Intake) => intake.documents.map((d) =>
-  `<document id="${d.id}">\n${d.lines.map((line, i) => `${i + 1}|${line}`).join("\n")}\n</document>`).join("\n");
+  `<document id="${d.id}">\n${d.lines.map((line, i) => `${i + 1}|${line.replaceAll("<", "‹")}`).join("\n")}\n</document>`).join("\n");
 const block = (name: string, value: unknown) => value === undefined ? "" : `<${name}>\n${JSON.stringify(value)}\n</${name}>`;
 
 /** What each agent is shown. Earlier work and objections arrive as typed values, never as a message from another agent. */

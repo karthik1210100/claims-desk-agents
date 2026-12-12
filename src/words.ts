@@ -41,5 +41,8 @@ export const ENDINGS: Record<Ending, string> = {
 
 export const usd = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
 
+/** Document text for a terminal. Control and invisible characters could hide or rewrite what the approver sees. */
+export const plain = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, "?");
+
 export const headline = (draft: Draft) =>
   draft.action === "pay" ? `Pay ${usd(draft.payoutCents)}` : draft.action === "decline" ? "Decline the claim" : "Hand the claim to a person";

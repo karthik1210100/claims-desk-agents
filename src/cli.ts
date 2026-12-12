@@ -12,7 +12,7 @@ import { LIMITS } from "./budget.ts";
 import { decide, open, work } from "./desk.ts";
 import { storedAnswers } from "./replay.ts";
 import { PostgresStore } from "./store.ts";
-import { ENDINGS, headline, REASONS, UNCHECKED, usd } from "./words.ts";
+import { ENDINGS, headline, plain, REASONS, UNCHECKED, usd } from "./words.ts";
 
 const { positionals: [claimId], values } = parseArgs({ allowPositionals: true, options: { recorded: { type: "boolean", default: false } } });
 const saved = (path: string) => Bun.file(new URL(`../evals/${path}`, import.meta.url));
@@ -41,7 +41,7 @@ async function askPerson() {
   for (const reason of draft.reasons) console.log(`  ${REASONS[reason]}`);
   console.log(`  Estimate ${usd(sums.estimateCents)}, deductible ${usd(sums.deductibleCents)}, left of the limit ${usd(sums.limitLeftCents)}`);
   console.log("\nEvidence");
-  for (const { doc, line, quote } of draft.evidence) console.log(`  ${doc} line ${line}: "${quote}"`);
+  for (const { doc, line, quote } of draft.evidence) console.log(`  ${doc} line ${line}: "${plain(quote)}"`);
   console.log("\nNobody checked");
   for (const item of draft.notChecked) console.log(`  ${UNCHECKED[item]}`);
   const answer = prompt(`\nType ${code} to approve exactly this, or "refuse" to send it back:`)?.trim();

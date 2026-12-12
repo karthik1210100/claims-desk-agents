@@ -71,7 +71,8 @@ function walk(value: unknown, at: string, visit: (source: Source, at: string) =>
   for (const [key, child] of Object.entries(value)) walk(child, at ? `${at}.${key}` : key, visit);
 }
 
-const squash = (text: string) => text.replace(/\s+/g, " ").trim();
+/** Spacing does not matter, and the prompt shows "<" as "‹". */
+const squash = (text: string) => text.replaceAll("‹", "<").replace(/\s+/g, " ").trim();
 const sameSet = (a: string[], b: string[]) => a.length === b.length && new Set(a).size === a.length && a.every((id) => b.includes(id));
 
 const FRACTIONS: Record<string, string> = { "¼": ".25", "½": ".5", "¾": ".75" };
