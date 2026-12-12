@@ -45,6 +45,9 @@ On the tuning claims both versions got 12 of 12, and the reviewer had nothing to
 run I added one more measurement, with no pass mark: 12 **planted mistakes**, three times each. A mistake that passes
 every check in code is put into an agent's first answer, and the real reviewer either notices or does not.
 
+One pass mark changed after the first version of this table. Gate 7 first compared a single round of 30 claims. Before the
+first real run on those claims I changed it to the average of three rounds, because one lucky round could have decided it.
+
 ## How it works
 
 ```mermaid
