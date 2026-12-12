@@ -1,7 +1,7 @@
 /**
  * The invented claims, written by hand. make.ts adds names, number plates, layouts, date styles and typing errors.
  * DEV was used to write and tune the prompts. HELD_OUT was written before any real run and was not tuned on.
- * Two form layouts and two estimate layouts appear only in HELD_OUT.
+ * Two form layouts and one estimate layout appear only in HELD_OUT.
  */
 import type { Operation, Policy, PriorClaim } from "../../src/handoffs.ts";
 

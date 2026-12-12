@@ -16,8 +16,8 @@ interface Facts { intake: Intake; records?: Pick<Records, "priorClaims"> }
 
 export function check<A extends Agent>(agent: A, reply: unknown, facts: Facts): Checked<A> {
   const parsed = (SCHEMAS[agent] as unknown as z.ZodType<Answers[A]>).safeParse(reply);
-  // The path may hold a key the model invented, so only the known first field is repeated.
-  if (!parsed.success) return { problems: [...new Set(parsed.error.issues.map((i) => knownField(agent, i.path[0])))].map((at) => ({ at, problem: "wrong_shape" })) };
+  // A path holds only field names and positions from the schema. A field that the model invented is never repeated.
+  if (!parsed.success) return { problems: parsed.error.issues.slice(0, 10).map((i) => ({ at: i.path.join(".") || "answer", problem: "wrong_shape" })) };
 
   const problems: Problem[] = [];
   const report = (at: string, problem: Problem["problem"]) => { problems.push({ at, problem }); };
@@ -64,11 +64,6 @@ export function check<A extends Agent>(agent: A, reply: unknown, facts: Facts): 
   }
   return problems.length ? { problems } : { value: parsed.data };
 }
-
-const knownField = (agent: Agent, key: unknown) => {
-  const shape = (SCHEMAS[agent] as z.ZodObject).shape;
-  return typeof key === "string" && key in shape ? key : "answer";
-};
 
 function walk(value: unknown, at: string, visit: (source: Source, at: string) => void) {
   if (typeof value !== "object" || value === null) return;

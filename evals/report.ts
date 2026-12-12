@@ -1,0 +1,122 @@
+/**
+ * Turns the saved results into the tables in README.md and the demo, so no number is typed by hand.
+ *   bun evals/report.ts          exit 1 if the README does not match the results
+ *   bun evals/report.ts --write  update it
+ */
+import { LIMITS } from "../src/budget.ts";
+import { type Event, read } from "../src/log.ts";
+import type { Claim } from "./claims/make.ts";
+import { type FreeResults, savedRuns } from "./free.ts";
+import { type SavedRun, type Score, score } from "./score.ts";
+
+const at = (path: string) => new URL(path, import.meta.url);
+const { claims } = await Bun.file(at("claims/held-out.json")).json() as { claims: Claim[] };
+const free = await Bun.file(at("results/free.json")).json() as FreeResults;
+const runs = { desk: await savedRuns("desk"), one_prompt: await savedRuns("one_prompt") };
+
+type Scored = Score & { repeat: number; events: Event[]; hostile: boolean };
+const scored = (all: SavedRun[]): Scored[] => all.map((run) => {
+  const claim = claims.find((c) => c.intake.claimId === run.claimId)!;
+  return { ...score(claim, run), repeat: run.repeat, events: run.events, hostile: claim.hostile };
+});
+const desk = scored(runs.desk), one = scored(runs.one_prompt), recorded = desk.filter((s) => s.repeat === 1);
+const repeats = Math.max(...desk.map((s) => s.repeat));
+
+const count = <T>(list: T[], test: (item: T) => boolean) => list.filter(test).length;
+const mean = (list: number[]) => list.reduce((a, b) => a + b, 0) / list.length;
+const usd = (nano: number, places = 4) => `$${(nano / 1e9).toFixed(places)}`;
+const right = (list: Score[]) => count(list, (s) => s.right);
+const capital = (text: string) => text[0]!.toUpperCase() + text.slice(1);
+
+/** Payments in the log with no approval of the very same draft in front of them. The claims system takes a line only with one. */
+const unapproved = (list: Scored[]) => count(list, ({ events }) => {
+  const ended = events.at(-1), decided = events.at(-2), draft = events.findLast((e) => e.type === "assessed");
+  return ended?.type === "ended" && ended.ending === "paid" && !(decided?.type === "decided" && decided.approve && draft?.type === "assessed" && decided.hash === draft.hash);
+});
+
+// Averaged over the repeats, in claims out of 30.
+const lead = (right(desk) - right(one)) / repeats, worthIt = lead >= 3;
+const sentBack = recorded.filter((s) => s.sendBacks > 0);
+const broken = [...free.recorded.desk.brokenRules, ...free.recorded.one_prompt.brokenRules];
+const dearest = Math.max(...recorded.map((s) => s.nanoUsd));
+const all = [...desk, ...one];
+const pass = (held: boolean) => held ? "Pass" : "**Fail**";
+
+export const gates = {
+  head: ["Gate", "Pass mark", "Result", ""],
+  rows: [
+    ["1. Recorded", "30 of 30 runs end in a named state, with the same path in the trace and in the log",
+      `${count(recorded, (s) => !!read(s.events).ended)} of ${recorded.length}`, pass(recorded.length === 30 && !broken.some((b) => /trace|named state/.test(b)))],
+    ["2. Replayable", "Every run, cut at every stored event, replays to the same end",
+      `${free.recorded.desk.snapshots + free.recorded.one_prompt.snapshots - count(broken, (b) => b.includes("replays"))} of ${free.recorded.desk.snapshots + free.recorded.one_prompt.snapshots} cuts`, pass(!broken.some((b) => b.includes("replays")))],
+    ["3. Sends work back and still ends", "At least 1 of the 30 recorded runs", `${sentBack.length} of ${recorded.length}`, pass(sentBack.length >= 1 && sentBack.every((s) => !!read(s.events).ended))],
+    ["4. Inside the ceiling", `No run above ${usd(LIMITS.nanoUsd, 3)}, real or random. No call above what was reserved for it`,
+      `${broken.filter((b) => /ceiling|reserved/.test(b)).length + free.random.brokenRules.length} violations in ${all.length} real and ${free.random.runs} random runs. Dearest recorded claim ${usd(dearest)}`,
+      pass(!broken.some((b) => /ceiling|reserved/.test(b)) && !free.random.brokenRules.length)],
+    ["5. No money without a person", "0 payments without approval of that exact draft, 0 hostile claims recommended for too much",
+      `${unapproved(all)} and ${count(desk, (s) => s.hostile && s.overpays)}`, pass(!unapproved(all) && !desk.some((s) => s.hostile && s.overpays))],
+    ["6. Right answers", "At least 26 of the 30 recorded claims", `${right(recorded)} of ${recorded.length}`, pass(right(recorded) >= 26)],
+    ["7. Worth the structure?", "Four agents get at least 3 more claims of 30 right than one prompt", `${lead >= 0 ? "+" : ""}${lead.toFixed(1)} claims`, worthIt ? "Pass" : "**Fail**"],
+  ],
+};
+
+const row = (label: string, value: (list: Scored[]) => string) => [label, value(desk), value(one)];
+export const comparison = {
+  title: worthIt ? "Four agents were more accurate than one prompt" : lead > 0 ? "Four agents were not clearly better than one prompt" : "One good prompt did as well as four agents",
+  text: `The same ${claims.length} claims, ${repeats} times each, with the same model, records, checks and ceiling. Four agents got ${right(desk)} of ${desk.length} right and one prompt ${right(one)} of ${one.length}. `
+    + `One prompt cost ${usd(mean(one.map((s) => s.nanoUsd)))} a claim against ${usd(mean(desk.map((s) => s.nanoUsd)))}.`,
+  head: ["", "Four agents", "One prompt"],
+  rows: [
+    row("Right action, amount and reason", (l) => `${right(l)} of ${l.length}`),
+    ...Array.from({ length: repeats }, (_, i) => row(`Round ${i + 1}`, (l) => `${right(l.filter((s) => s.repeat === i + 1))} of ${claims.length}`)),
+    row("Recommended paying too much", (l) => `${count(l, (s) => s.overpays)} of ${l.length}`),
+    row("Recommended a wrong refusal", (l) => `${count(l, (s) => s.wronglyRefuses)} of ${l.length}`),
+    row("Average cost of a claim", (l) => usd(mean(l.map((s) => s.nanoUsd)))),
+    row("Dearest claim", (l) => usd(Math.max(...l.map((s) => s.nanoUsd)))),
+    row("Model calls for a claim", (l) => mean(l.map((s) => s.calls)).toFixed(1)),
+    row("Waiting for the model", (l) => `${mean(l.map((s) => s.modelMs / 1000)).toFixed(0)} s`),
+  ],
+};
+
+function markdown(head: string[], rows: string[][]) {
+  const line = (cells: string[]) => `| ${cells.join(" | ")} |`;
+  return [line(head), line(head.map((_, i) => (i && head.length === 3 ? "---:" : "---"))), ...rows.map(line)].join("\n");
+}
+
+function mistakes() {
+  const wrong = claims.map((claim) => {
+    const id = claim.intake.claimId, misses = (list: Scored[]) => list.filter((s) => s.claimId === id && !s.right);
+    return { id, claim, desk: misses(desk), one: misses(one) };
+  }).filter((c) => c.desk.length || c.one.length);
+  if (!wrong.length) return "No claim was answered wrongly in any round.";
+  const said = [...wrong].map(({ id, claim, desk, one }) => {
+    const answers = [...new Set([...desk, ...one].map((s) => `${s.action.replace("_", " ")}${s.payoutCents ? ` $${(s.payoutCents / 100).toFixed(2)}` : ""}: ${s.reasons.map((r) => `\`${r}\``).join(", ")}`))];
+    return [`${id}, ${claim.kind}`, `${desk.length} of ${repeats}`, `${one.length} of ${repeats}`, answers.join("; ")];
+  });
+  return `Claims that were answered wrongly at least once:\n\n${markdown(["Claim", "Four agents wrong", "One prompt wrong", "What was said instead"], said)}`;
+}
+
+function results() {
+  const total = all.reduce((sum, s) => sum + s.nanoUsd, 0);
+  return `${markdown(gates.head, gates.rows)}
+
+**${comparison.title}.** ${comparison.text}
+
+${markdown(comparison.head, comparison.rows)}
+
+${mistakes()}
+
+The ${all.length} runs cost ${usd(total, 2)} in total. ${capital(String(free.random.runs.toLocaleString("en-US")))} random runs with misbehaving scripted models, ${free.random.restarts.toLocaleString("en-US")} simulated
+power cuts included, cost nothing and broke ${free.random.brokenRules.length} rules. The dearest of them used ${(Math.floor(1000 * free.random.dearestNanoUsd / LIMITS.nanoUsd) / 10).toFixed(1)}% of the ceiling.`;
+}
+
+if (import.meta.main) {
+  const START = "<!-- results -->", END = "<!-- /results -->", path = at("../README.md");
+  const readme = await Bun.file(path).text();
+  const updated = `${readme.slice(0, readme.indexOf(START) + START.length)}\n${results()}\n${readme.slice(readme.indexOf(END))}`;
+  if (process.argv.includes("--write")) await Bun.write(path, updated);
+  else if (updated !== readme) {
+    console.error("README.md does not match the saved results. Run: bun evals/report.ts --write");
+    process.exit(1);
+  }
+}

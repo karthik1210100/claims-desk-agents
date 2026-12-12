@@ -2,7 +2,11 @@ import { type Event, type Plan, read } from "../src/log.ts";
 import type { Claim, Key } from "./claims/make.ts";
 
 /** One finished run, as saved. `events` is the whole log, so every number can be worked out again from it. */
-export interface SavedRun { runId: string; claimId: string; plan: Plan; repeat: number; events: Event[] }
+export interface SavedRun {
+  runId: string; claimId: string; plan: Plan; repeat: number; events: Event[];
+  /** Only for runs with a planted mistake. */
+  mistake?: string;
+}
 
 export interface Score {
   claimId: string; action: Key["action"]; payoutCents: number; reasons: string[]; path: string[];

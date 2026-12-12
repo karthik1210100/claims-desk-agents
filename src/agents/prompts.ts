@@ -30,7 +30,8 @@ const JUDGE = `priorClaims: one entry for each earlier claim on file, by id. sam
   time is clearly different. cannot_tell otherwise. The source is the line of the new claim that decided it.
 damageFitsStory: compare the parts of the car being repaired with the place the story says was hit. yes when the repaired parts are
   where the impact was or next to it. no when the estimate repairs a part of the car the story does not touch, such as the front when
-  the car was hit from behind. Judge the place only, not the price or the number of hours. cannot_tell when the story does not say.`;
+  the car was hit from behind. A line that names no place, such as paint, dent removal, alignment or sundries, fits any story. Judge the place only, not the price or
+  the number of hours. cannot_tell only when the story does not say where the car was hit.`;
 
 const SYSTEMS: Record<Agent, string> = {
   extractor: `${HOUSE}
@@ -45,10 +46,11 @@ ${JUDGE}`,
 
 You are the reviewer, the last check before a person sees the claim. Others have read the documents (facts), judged them (findings) and
 code has drawn a draft from that. Compare the facts and findings with the documents line by line.
-verdict is send_back only when you can point to a line of a document that shows a fact or a finding is wrong or was missed, and the
+verdict is send_back only when you can point to a line of a document that shows a fact or a finding is wrong or missing, and the
 mistake could change the outcome. Otherwise the verdict is agree with no issues. Differences of style, spelling or spacing are not mistakes.
 Documents that contradict each other are the claimant's problem, not a reading mistake: if both values were reported, agree.
-Each issue names the subject, the problem, and the source line that shows what is right. Code handles policy limits, dates of cover,
+Each issue names the subject, the problem, and the source line that shows what is right. The problem is "wrong" for a fact that was misread
+or misjudged, "missing" for a fact that was left out, and "not_supported" for one that no document states. Code handles policy limits, dates of cover,
 deductibles and normal repair prices, so do not object to those.
 These are the rules the others worked to:
 ${READ}

@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Claims Desk Agents: open a case file</title>
+<meta name="description" content="Step through 30 recorded insurance claims worked by four coordinated agents: every handoff, the evidence, and the running cost against the ceiling.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M1 3h5l1 2h8v9H1z' fill='%23d9b96c' stroke='%2327343d'/></svg>">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Open a claim and follow the paper</h1>
+  <p>Thirty invented car insurance claims, each worked by four coordinated agents and recorded. Pick a folder, then step through the routing slip to see what each desk passed on, where it read it, and what it cost.</p>
+</header>
+
+<main>
+  <nav id="drawer" aria-label="Case files"></nav>
+
+  <article class="folder" aria-labelledby="folder-title">
+    <div class="cover">
+      <div>
+        <h2 id="folder-title"></h2>
+        <p id="folder-kind"></p>
+      </div>
+      <p id="stamp"></p>
+    </div>
+
+    <section class="slip" aria-labelledby="slip-title">
+      <h3 id="slip-title">Routing slip</h3>
+      <ol id="steps"></ol>
+      <div class="turn">
+        <button type="button" id="back">Previous step</button>
+        <button type="button" id="next">Next step</button>
+      </div>
+      <div class="meter" id="meter"></div>
+    </section>
+
+    <section class="handoff" aria-live="polite" id="handoff"></section>
+
+    <section class="papers" aria-labelledby="papers-title">
+      <h3 id="papers-title">Papers in the folder</h3>
+      <p class="note">Lines this step relied on are marked.</p>
+      <div id="papers"></div>
+    </section>
+  </article>
+
+  <!-- results -->
+</main>
+
+<footer>
+  <p>Every person, car, garage and insurer here is invented. The replies, costs and paths are real recordings of Claude Haiku.</p>
+  <a href="https://github.com/karthik1210100/claims-desk-agents">Source, design and full results on GitHub</a>
+</footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>

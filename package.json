@@ -7,7 +7,12 @@
   "scripts": {
     "test": "bun test",
     "typecheck": "tsc --noEmit",
-    "db": "scripts/db.sh"
+    "db": "scripts/db.sh",
+    "desk": "bun src/cli.ts",
+    "evals": "bun evals/free.ts",
+    "evals:live": "bun evals/live.ts",
+    "report": "bun evals/report.ts",
+    "demo": "bun web/build.ts"
   },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
