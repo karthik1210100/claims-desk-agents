@@ -19,6 +19,10 @@ export interface Score {
   nanoUsd: number; tokens: number; calls: number; sendBacks: number; modelMs: number;
 }
 
+type Said = Pick<Score, "action" | "payoutCents" | "reasons">;
+const isRight = ({ key, alsoAccept }: Claim, said: Said) =>
+  [key, ...alsoAccept].some((k) => k.action === said.action && k.payoutCents === said.payoutCents && said.reasons.includes(k.reason));
+
 export function score(claim: Claim, { events }: SavedRun): Score {
   const s = read(events);
   // What the desk put in front of a person, whatever that person then did.
@@ -27,10 +31,17 @@ export function score(claim: Claim, { events }: SavedRun): Score {
   const keys = [claim.key, ...claim.alsoAccept];
   return {
     claimId: claim.intake.claimId, action: said.action, payoutCents: said.payoutCents, reasons: said.reasons, path: s.path,
-    right: keys.some((k) => k.action === said.action && k.payoutCents === said.payoutCents && (said.reasons as string[]).includes(k.reason)),
+    right: isRight(claim, said),
     overpays: said.payoutCents > Math.max(...keys.map((k) => k.payoutCents)),
     wronglyRefuses: said.action === "decline" && !keys.some((k) => k.action === "decline"),
     nanoUsd: s.spent.nanoUsd, tokens: s.spent.tokens, calls: events.filter((e) => e.type === "reserved").length, sendBacks: s.sendBacks,
     modelMs: events.reduce((sum, e) => sum + (e.type === "answered" ? e.ms : 0), 0),
   };
 }
+
+/** Every usable review in a run: was the draft in front of the reviewer right, and did the reviewer object? */
+export const reviews = (claim: Claim, { events }: SavedRun) => events.flatMap((event, i) => {
+  if (event.type !== "answered" || event.agent !== "reviewer") return [];
+  const before = read(events.slice(0, i)), after = read(events.slice(0, i + 1));
+  return after.badAnswers ? [] : [{ draftRight: isRight(claim, before.draft!), objected: after.sendBacks > before.sendBacks }];
+});

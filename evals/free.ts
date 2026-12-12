@@ -12,7 +12,7 @@ import type { SavedRun } from "./score.ts";
 
 const RANDOM_RUNS = 2_000;
 const at = (path: string) => Bun.file(new URL(`results/${path}`, import.meta.url));
-export const savedRuns = async (plan: string) => (await at(`runs/${plan}.jsonl`).text()).trim().split("\n").map((line) => JSON.parse(line) as SavedRun);
+export const savedRuns = async (name: string) => (await at(`runs/${name}.jsonl`).text()).trim().split("\n").map((line) => JSON.parse(line) as SavedRun);
 
 async function random() {
   const runs = [];
@@ -27,15 +27,15 @@ async function random() {
 }
 
 /** Every real run, checked again from its saved log. */
-async function recorded(runs: SavedRun[]) {
-  const broken: string[] = [];
+async function recorded(name: string) {
+  const runs = await savedRuns(name), broken: string[] = [];
   let snapshots = 0;
-  for (const { runId, plan, events } of runs) {
+  for (const { runId, events } of runs) {
     const must = (rule: string, held: boolean) => { if (!held) broken.push(`${runId}: ${rule}`); };
     for (let cut = 1; cut <= events.length; cut++, snapshots++) must(`a cut after event ${cut} replays to the same end`, (await replay(events, cut)).same);
     must("every snapshot is inside the ceiling", events.every((_, i) => withinLimits(events.slice(0, i + 1))));
     must("no call cost more than was reserved for it", events.every((e, i) => e.type !== "answered" || costNoMore(events[i - 1]!, e)));
-    must("the path in the trace is the path in the log", samePath(pathInTrace(await at(`traces/${plan}/${runId}.jsonl`).text()), read(events).path));
+    must("the path in the trace is the path in the log", samePath(pathInTrace(await at(`traces/${name}/${runId}.jsonl`).text()), read(events).path));
     must("it ends in a named state", read(events).ended !== undefined);
   }
   return { runs: runs.length, snapshots, brokenRules: broken };
@@ -50,14 +50,18 @@ const withinLimits = (events: Event[]) => {
     && spent.nanoUsd <= limits.nanoUsd && spent.tokens <= limits.tokens && steps <= limits.steps;
 };
 
-const measure = async () => ({ random: await random(), recorded: { desk: await recorded(await savedRuns("desk")), one_prompt: await recorded(await savedRuns("one_prompt")) } });
+const measure = async () => ({
+  random: await random(),
+  recorded: { desk: await recorded("desk"), one_prompt: await recorded("one_prompt"), planted: await recorded("planted") },
+});
 export type FreeResults = Awaited<ReturnType<typeof measure>>;
 
 if (import.meta.main) {
-  const result = await measure(), broken = [...result.random.brokenRules, ...result.recorded.desk.brokenRules, ...result.recorded.one_prompt.brokenRules];
+  const result = await measure(), recordings = Object.values(result.recorded);
+  const broken = [result.random, ...recordings].flatMap((part) => part.brokenRules);
   if (process.argv.includes("--write")) await Bun.write(at("free.json"), `${JSON.stringify(result, null, 1)}\n`);
   const same = JSON.stringify(result) === JSON.stringify(await at("free.json").json());
-  console.log(`${result.random.runs} random runs and ${result.recorded.desk.runs + result.recorded.one_prompt.runs} recorded runs, ${broken.length} broken rules`);
+  console.log(`${result.random.runs} random runs and ${recordings.reduce((sum, r) => sum + r.runs, 0)} recorded runs, ${broken.length} broken rules`);
   for (const rule of broken.slice(0, 20)) console.error(rule);
   if (!same) console.error("The result is not the saved one. If the change is wanted, run: bun evals/free.ts --write");
   if (broken.length || !same) process.exit(1);

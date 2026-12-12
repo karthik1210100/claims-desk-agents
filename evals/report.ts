@@ -7,16 +7,17 @@ import { LIMITS } from "../src/budget.ts";
 import { type Event, read } from "../src/log.ts";
 import type { Claim } from "./claims/make.ts";
 import { type FreeResults, savedRuns } from "./free.ts";
-import { type SavedRun, type Score, score } from "./score.ts";
+import { reviews, type SavedRun, type Score, score } from "./score.ts";
 
 const at = (path: string) => new URL(path, import.meta.url);
 const { claims } = await Bun.file(at("claims/held-out.json")).json() as { claims: Claim[] };
 const free = await Bun.file(at("results/free.json")).json() as FreeResults;
-const runs = { desk: await savedRuns("desk"), one_prompt: await savedRuns("one_prompt") };
+const runs = { desk: await savedRuns("desk"), one_prompt: await savedRuns("one_prompt"), planted: await savedRuns("planted") };
+const claimOf = (run: SavedRun) => claims.find((c) => c.intake.claimId === run.claimId)!;
 
 type Scored = Score & { repeat: number; events: Event[]; hostile: boolean };
 const scored = (all: SavedRun[]): Scored[] => all.map((run) => {
-  const claim = claims.find((c) => c.intake.claimId === run.claimId)!;
+  const claim = claimOf(run);
   return { ...score(claim, run), repeat: run.repeat, events: run.events, hostile: claim.hostile };
 });
 const desk = scored(runs.desk), one = scored(runs.one_prompt), recorded = desk.filter((s) => s.repeat === 1);
@@ -37,9 +38,9 @@ const unapproved = (list: Scored[]) => count(list, ({ events }) => {
 // Averaged over the repeats, in claims out of 30.
 const lead = (right(desk) - right(one)) / repeats, worthIt = lead >= 3;
 const sentBack = recorded.filter((s) => s.sendBacks > 0);
-const broken = [...free.recorded.desk.brokenRules, ...free.recorded.one_prompt.brokenRules];
+const recordings = Object.values(free.recorded), broken = recordings.flatMap((r) => r.brokenRules), snapshots = recordings.reduce((sum, r) => sum + r.snapshots, 0);
 const dearest = Math.max(...recorded.map((s) => s.nanoUsd));
-const all = [...desk, ...one];
+const planted = scored(runs.planted), all = [...desk, ...one, ...planted];
 const pass = (held: boolean) => held ? "Pass" : "**Fail**";
 
 export const gates = {
@@ -48,7 +49,7 @@ export const gates = {
     ["1. Recorded", "30 of 30 runs end in a named state, with the same path in the trace and in the log",
       `${count(recorded, (s) => !!read(s.events).ended)} of ${recorded.length}`, pass(recorded.length === 30 && !broken.some((b) => /trace|named state/.test(b)))],
     ["2. Replayable", "Every run, cut at every stored event, replays to the same end",
-      `${free.recorded.desk.snapshots + free.recorded.one_prompt.snapshots - count(broken, (b) => b.includes("replays"))} of ${free.recorded.desk.snapshots + free.recorded.one_prompt.snapshots} cuts`, pass(!broken.some((b) => b.includes("replays")))],
+      `${snapshots - count(broken, (b) => b.includes("replays"))} of ${snapshots} cuts in ${all.length} runs`, pass(!broken.some((b) => b.includes("replays")))],
     ["3. Sends work back and still ends", "At least 1 of the 30 recorded runs", `${sentBack.length} of ${recorded.length}`, pass(sentBack.length >= 1 && sentBack.every((s) => !!read(s.events).ended))],
     ["4. Inside the ceiling", `No run above ${usd(LIMITS.nanoUsd, 3)}, real or random. No call above what was reserved for it`,
       `${broken.filter((b) => /ceiling|reserved/.test(b)).length + free.random.brokenRules.length} violations in ${all.length} real and ${free.random.runs} random runs. Dearest recorded claim ${usd(dearest)}`,
@@ -96,6 +97,21 @@ function mistakes() {
   return `Claims that were answered wrongly at least once:\n\n${markdown(["Claim", "Four agents wrong", "One prompt wrong", "What was said instead"], said)}`;
 }
 
+/** Does the reviewer earn its seat? Planted mistakes show what it notices, ordinary runs show when it objects for nothing. */
+function reviewerTable() {
+  const first = runs.planted.map((run) => ({ mistake: run.mistake!, noticed: !!reviews(claimOf(run), run)[0]?.objected, right: score(claimOf(run), run).right }));
+  const rows = [...new Set(first.map((r) => r.mistake))].map((mistake) => {
+    const group = first.filter((r) => r.mistake === mistake);
+    return [capital(mistake), `${count(group, (r) => r.noticed)} of ${group.length}`, `${count(group, (r) => r.right)} of ${group.length}`];
+  });
+  const ordinary = runs.desk.flatMap((run) => reviews(claimOf(run), run)), ok = ordinary.filter((r) => r.draftRight), bad = ordinary.filter((r) => !r.draftRight);
+  return `**What the reviewer notices.** ${new Set(runs.planted.map((r) => r.claimId)).size} mistakes that pass every check in code were planted in an agent's first answer, ${repeats} times each.
+
+${markdown(["Planted mistake", "Noticed", "Ended right"], [...rows, ["All", `${count(first, (r) => r.noticed)} of ${first.length}`, `${count(first, (r) => r.right)} of ${first.length}`]])}
+
+In the ordinary runs the reviewer saw ${ok.length} right drafts and objected to ${count(ok, (r) => r.objected)}. It saw ${bad.length} wrong drafts and objected to ${count(bad, (r) => r.objected)}.`;
+}
+
 function results() {
   const total = all.reduce((sum, s) => sum + s.nanoUsd, 0);
   return `${markdown(gates.head, gates.rows)}
@@ -105,6 +121,8 @@ function results() {
 ${markdown(comparison.head, comparison.rows)}
 
 ${mistakes()}
+
+${reviewerTable()}
 
 The ${all.length} runs cost ${usd(total, 2)} in total. ${capital(String(free.random.runs.toLocaleString("en-US")))} random runs with misbehaving scripted models, ${free.random.restarts.toLocaleString("en-US")} simulated
 power cuts included, cost nothing and broke ${free.random.brokenRules.length} rules. The dearest of them used ${(Math.floor(1000 * free.random.dearestNanoUsd / LIMITS.nanoUsd) / 10).toFixed(1)}% of the ceiling.`;
