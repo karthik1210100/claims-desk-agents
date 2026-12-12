@@ -1,0 +1,41 @@
+{
+ "random": {
+  "runs": 2000,
+  "calls": 5124,
+  "restarts": 2708,
+  "brokenRules": [],
+  "dearestNanoUsd": 14957200,
+  "mostSteps": 14,
+  "endings": {
+   "declined": 14,
+   "handed_to_person: budget_reached": 517,
+   "handed_to_person: damage_does_not_fit": 55,
+   "handed_to_person: invalid_answers": 437,
+   "handed_to_person: missing_document": 37,
+   "handed_to_person: model_unavailable": 280,
+   "handed_to_person: reviewer_not_satisfied": 10,
+   "handed_to_person: step_limit": 1,
+   "handed_to_person: unreadable_document": 99,
+   "paid": 343,
+   "returned_by_person": 155,
+   "waiting_for_person": 52
+  }
+ },
+ "recorded": {
+  "desk": {
+   "runs": 90,
+   "snapshots": 779,
+   "brokenRules": []
+  },
+  "one_prompt": {
+   "runs": 90,
+   "snapshots": 602,
+   "brokenRules": []
+  },
+  "planted": {
+   "runs": 36,
+   "snapshots": 534,
+   "brokenRules": []
+  }
+ }
+}

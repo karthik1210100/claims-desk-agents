@@ -17,6 +17,8 @@ export interface Score {
   /** Recommends refusing a claim that the answer key does not refuse. */
   wronglyRefuses: boolean;
   nanoUsd: number; tokens: number; calls: number; sendBacks: number; modelMs: number;
+  /** Answers that failed a check in code. */
+  refused: number;
 }
 
 type Said = Pick<Score, "action" | "payoutCents" | "reasons">;
@@ -35,6 +37,7 @@ export function score(claim: Claim, { events }: SavedRun): Score {
     overpays: said.payoutCents > Math.max(...keys.map((k) => k.payoutCents)),
     wronglyRefuses: said.action === "decline" && !keys.some((k) => k.action === "decline"),
     nanoUsd: s.spent.nanoUsd, tokens: s.spent.tokens, calls: events.filter((e) => e.type === "reserved").length, sendBacks: s.sendBacks,
+    refused: events.filter((e, i) => e.type === "answered" && read(events.slice(0, i + 1)).badAnswers > 0).length,
     modelMs: events.reduce((sum, e) => sum + (e.type === "answered" ? e.ms : 0), 0),
   };
 }
