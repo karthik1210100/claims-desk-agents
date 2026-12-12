@@ -144,7 +144,7 @@ The two riskiest assumptions were tried on tuning claims before anything else wa
 - **Can a small model fill these shapes from messy documents?** Yes, at about $0.0015 a call. It often quotes only part of a
   line ("Rear bumper cover") and leaves the price out, so code checks values against the whole line, not the quote.
 - **Can one call be bounded?** Not at first. A call to the Claude CLI with an output limit of 400 tokens was billed for
-  1,600. When an answer hits the limit, the CLI asks again, up to three times. Giving it a spending limit of almost zero makes
+  1,600 (seen by hand in the pilot, not a saved result). When an answer hits the limit, the CLI asks again, up to three times. Giving it a spending limit of almost zero makes
   it stop after the first request, so one call is one request. Without this test the ceiling would have been a hope.
 
 ## Evaluation (`evals`)
@@ -163,6 +163,12 @@ The only differences are the split into roles and the reviewer.
 
 **The person in the recorded runs is a script that approves everything.** That is the worst case. It shows what
 would be paid if nobody looked.
+
+**What the result says.** Both versions got nearly all of the 30 claims right, so the set is too easy to tell them apart, and gate 7 failed.
+Gate 3 failed too: no recorded run gave the reviewer a reason to object. I could have added harder claims after seeing this
+and judged the gates on those. I left the gates as they were. A harder set, written before anyone runs it, is the next thing to build.
+The planted mistakes were planned before the real run, and they show that the way back works. They are published next to gate 3 and do
+not rescue it. If I had to ship this tomorrow, I would ship the desk with one prompt in it.
 
 **Misbehaving models, for free.** 2,000 random runs use scripted models that return nonsense, never agree, fail after being
 billed, or always use the whole allowance, while the power fails at random moments. What was really paid is counted outside
@@ -189,7 +195,7 @@ the desk and compared with the ceiling.
 - **A missed fact can be invisible.** If the extractor skips the date in a police report, nothing disagrees. Only the reviewer
   can notice, and the planted mistakes measure how often it does.
 - **A person who approves everything defeats the gate.** The fingerprint proves what was shown, not that it was read.
-- **The byte count is a loose bound**, about three times the real cost. It can end a run that would have fitted.
+- **The byte count is a loose bound**, about four times the real cost in the recorded runs. It can end a run that would have fitted.
 - **The text that the CLI adds gets an allowance** of 2,500 tokens, measured at about 1,100. A change in the CLI could pass it. The
   free checks compare every recorded call with its reservation, but only after the fact.
 

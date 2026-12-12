@@ -15,20 +15,29 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, props: Partial<HTML
 let file = files[0]!, at = 0;
 
 function showDrawer() {
-  $("drawer").replaceChildren(...files.map((f) => {
-    const tab = make("button", { type: "button", class: `tab ${f.right ? "" : "wrong"}`, onclick: () => openFile(f.id) },
-      f.id, make("span", {}, f.right ? { pay: "pay", decline: "decline", hand_over: "person" }[f.mark] : "wrong"));
-    tab.setAttribute("aria-label", `${f.id}, ${f.kind}, ${f.stamp}${f.right ? "" : ", wrong"}`);
+  const tabs = (planted: boolean) => files.filter((f) => f.planted === planted).map((f) => {
+    const note = !f.right ? "wrong" : f.sentBack ? "sent back" : { pay: "pay", decline: "decline", hand_over: "person" }[f.mark];
+    const tab = make("button", { type: "button", class: `tab ${f.right ? "" : "wrong"}`, onclick: () => pull(f.id) }, f.claimId, make("span", {}, note));
+    tab.dataset.file = f.id;
+    tab.setAttribute("aria-label", `${f.claimId}, ${f.kind}, ${f.stamp}, ${note}`);
     return tab;
-  }));
+  });
+  $("drawer").replaceChildren(make("h2", {}, "As recorded"), ...tabs(false), make("h2", {}, "With a planted mistake, to see whether the reviewer sends it back"), ...tabs(true));
+}
+
+/** On a phone the drawer fills the screen, so the chosen folder is brought into view. */
+function pull(id: string) {
+  openFile(id);
+  const folder = document.querySelector(".folder")!;
+  if (folder.getBoundingClientRect().top > 0.7 * innerHeight) folder.scrollIntoView();
 }
 
 function openFile(id: string) {
   file = files.find((f) => f.id === id) ?? files[0]!;
   at = 0;
   history.replaceState(null, "", `?claim=${file.id}`);
-  [...$("drawer").children].forEach((tab, i) => tab.setAttribute("aria-pressed", String(files[i] === file)));
-  $("folder-title").textContent = `Claim ${file.id}`;
+  for (const tab of $("drawer").querySelectorAll("button")) tab.setAttribute("aria-pressed", String(tab.dataset.file === file.id));
+  $("folder-title").textContent = `Claim ${file.claimId}`;
   $("folder-kind").textContent = `${file.kind[0]!.toUpperCase()}${file.kind.slice(1)}. Correct outcome, written before the run: ${file.expected}.`;
   $("stamp").textContent = file.stamp;
   $("stamp").className = file.mark;

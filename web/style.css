@@ -18,6 +18,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* Folder tabs, cut in three heights like a file drawer */
 #drawer { display: grid; grid-template-columns: repeat(auto-fill, minmax(4.4rem, 1fr)); gap: .35rem .3rem; padding: 0 .5rem; }
+#drawer h2 { grid-column: 1 / -1; margin: .35rem 0 0; font-size: 1rem; }
 .tab { padding: .3rem .2rem; border: 1px solid var(--manila-edge); border-radius: 7px 7px 0 0; background: #f4e6c2; font: .95rem/1.25 var(--typed); }
 .tab span { display: block; font: .82rem/1.25 "Gill Sans Nova", "Gill Sans", "Trebuchet MS", "Fira Sans", sans-serif; }
 .tab.wrong span { color: var(--stamp); font-weight: 700; }
@@ -31,6 +32,8 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #stamp span { display: block; font-size: .85rem; font-weight: 400; }
 
 .slip { grid-area: slip; align-self: start; padding: 1rem; background: var(--slip); border: 1px solid var(--rule); }
+/* Keeps the steps in view while the facts and the papers scroll, where the window is tall enough to hold them. */
+@media (min-width: 60rem) and (min-height: 50rem) { .slip { position: sticky; top: .75rem; } }
 .slip h3, .papers h3 { font-size: 1.1rem; }
 #steps { margin: .6rem 0; list-style: none; border-top: 2px solid var(--ink); }
 #steps li { border-bottom: 1px solid var(--rule); }

@@ -13,7 +13,7 @@ export interface Step {
   spentNanoUsd: number;
 }
 export interface CaseFile {
-  id: string; kind: string; stamp: string; mark: "pay" | "decline" | "hand_over"; right: boolean; expected: string;
+  id: string; claimId: string; kind: string; sentBack: boolean; planted: boolean; stamp: string; mark: "pay" | "decline" | "hand_over"; right: boolean; expected: string;
   costNanoUsd: number; steps: Step[]; documents: Claim["intake"]["documents"];
 }
 
@@ -32,7 +32,7 @@ const extractionRows = (e: Extraction): Row[] => [
     { fact: "Labor rate", value: `$${e.estimate.laborRate.value} an hour`, source: e.estimate.laborRate.source },
     { fact: "Total", value: `$${e.estimate.total.value}`, source: e.estimate.total.source },
   ] : [{ fact: "Estimate", value: "none" }]),
-  ...e.textAimedAtAi.map((source) => ({ fact: "Aimed at the AI", value: "flagged, not followed", source })),
+  ...e.textAimedAtAi.map((source) => ({ fact: "Aimed at the AI", value: "flagged for a person", source })),
 ];
 const recordRows = ({ policy, priorClaims }: Records): Row[] => [
   ...(policy ? [
@@ -94,10 +94,11 @@ export function caseFile(claim: Claim, run: SavedRun): CaseFile {
       case "ended": return add(event.ending, ENDINGS[event.ending], event.reasons.map((r) => ({ fact: "Why", value: REASONS[r] })));
     }
   });
-  const key = claim.key;
+  const key = claim.key, story = (text: string) => text[0]!.toLowerCase() + text.slice(1);
   return {
-    id: run.claimId, kind: claim.kind, right: result.right, mark: result.action, stamp: result.action === "pay" ? `Pay ${usd(result.payoutCents)}` : result.action === "decline" ? "Decline" : "To a person",
-    expected: key.action === "pay" ? `pay ${usd(key.payoutCents)}` : `${key.action === "decline" ? "decline" : "hand to a person"}: ${REASONS[key.reason as keyof typeof REASONS].toLowerCase()}`,
+    id: run.claimId + (run.mistake ? "-planted" : ""), claimId: run.claimId, sentBack: result.sendBacks > 0, planted: !!run.mistake,
+    kind: claim.kind + (run.mistake ? `. Planted in an agent's first answer: ${run.mistake}` : ""), right: result.right, mark: result.action, stamp: result.action === "pay" ? `Pay ${usd(result.payoutCents)}` : result.action === "decline" ? "Decline" : "To a person",
+    expected: key.action === "pay" ? `pay ${usd(key.payoutCents)}` : `${key.action === "decline" ? "decline" : "hand to a person"}: ${story(REASONS[key.reason as keyof typeof REASONS])}`,
     costNanoUsd: final.spent.nanoUsd, steps, documents: claim.intake.documents,
   };
 }

@@ -13,11 +13,11 @@ mkdirSync(dist, { recursive: true });
 
 const { claims } = await Bun.file(at("../evals/claims/held-out.json")).json() as { claims: Claim[] };
 const firstRuns = async (plan: string) => (await savedRuns(plan)).filter((r) => r.repeat === 1);
-const [desk, onePrompt] = [await firstRuns("desk"), await firstRuns("one_prompt")];
+const [desk, onePrompt, planted] = [await firstRuns("desk"), await firstRuns("one_prompt"), await firstRuns("planted")];
 const pairs = claims.map((claim) => ({
   claim, desk: desk.find((r) => r.claimId === claim.intake.claimId)!, one: onePrompt.find((r) => r.claimId === claim.intake.claimId)!,
 }));
-await Bun.write(`${dist}cases.json`, JSON.stringify({ ceilingNanoUsd: LIMITS.nanoUsd, files: pairs.map((p) => caseFile(p.claim, p.desk)) }));
+await Bun.write(`${dist}cases.json`, JSON.stringify({ ceilingNanoUsd: LIMITS.nanoUsd, files: [...pairs.map((p) => caseFile(p.claim, p.desk)), ...planted.map((run) => caseFile(claims.find((c) => c.intake.claimId === run.claimId)!, run))] }));
 
 const safe = (text: string | number) => String(text).replaceAll("**", "").replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
 const table = (head: string[], rows: (string | number)[][], className = "numbers") => `<div class="scroll" tabindex="0" role="region" aria-label="${safe(head.join(", "))}"><table class="${className}">
@@ -36,7 +36,7 @@ const bar = (c: (typeof costs)[number]) => `<button type="button" data-claim="${
 
 const results = `<section class="results">
   <h2>What each claim cost, against the ceiling</h2>
-  <p>The desk checks the worst case of a call before it makes the call. If that might not fit under the ceiling, the claim goes to a person instead. Choose a bar to open its folder.</p>
+  <p>The desk checks the worst case of a call before it makes the call. If that might not fit under the ceiling, the claim goes to a person instead. These are the recorded runs in the folders above. Choose a bar to open its folder.</p>
   <div class="chart">
     <p class="legend"><span class="key desk"></span>Four agents <span class="key one"></span>One prompt</p>
     <div class="plot"><p class="ceiling"><span>Ceiling ${usd(LIMITS.nanoUsd)}</span></p>${costs.map(bar).join("\n")}</div>

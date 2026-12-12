@@ -96,13 +96,12 @@ power cuts included, cost nothing and broke 0 rules. The dearest of them used 99
   be harder to spot than mine.
 - The one wrong answer, and every other answer that code refused, was broken JSON, not bad judgement. The Claude CLI does not force a
   reply to fit the schema. With an API that does, one prompt would probably have got that claim right too, for a little less.
-- Costs are what the CLI reports for Claude Haiku, including about 1,100 tokens of its own in every call.
+- Costs are what the CLI reports for Claude Haiku, including the text that the CLI adds to every call.
 - The person in the recorded runs is a script that approves everything. It shows what would be paid if nobody looked.
 
 ## Was the structure worth it?
 
-**The four roles: not for this.** One good prompt reads a claim just as well, sooner and for about three quarters of the price. I would start
-with that.
+**The four roles: not for this.** One good prompt reads a claim just as well, sooner and for less money. I would start with that.
 
 **The reviewer: it depends on what a mistake costs.** It found every planted mistake and raised no false alarm. But in the ordinary
 runs there was nothing to find, so here it is insurance that never paid out.
@@ -114,7 +113,7 @@ same for one prompt as for four agents. Nearly all of the safety comes from this
 
 - **A fact that everybody misses.** If no agent notices a date in a police report, nothing in code can tell.
 - **A person who approves without reading.** The fingerprint proves what was shown, not that anybody read it.
-- **A claim that would have fitted can be cut short.** The worst case is about three times the real cost, so the ceiling bites early.
+- **A claim that would have fitted can be cut short.** The worst case is several times the real cost, so the ceiling bites early.
 - **A crash in the middle of a call can cost that call twice.** The budget counts both, so the ceiling still holds.
 
 ## What I learned building it
