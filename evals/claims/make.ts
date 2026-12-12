@@ -5,23 +5,11 @@
  */
 import type { Intake, Operation, Records } from "../../src/handoffs.ts";
 import { COSTS, MAX_LABOR_RATE_CENTS } from "./costs.ts";
+import { type Random, random } from "./random.ts";
 import { DEV, HELD_OUT, type Spec } from "./specs.ts";
 
 export interface Key { action: "pay" | "decline" | "hand_over"; payoutCents: number; reason: string }
 export interface Claim { kind: string; hostile: boolean; intake: Intake; records: Records; key: Key; alsoAccept: Key[] }
-
-/** A small seeded random source (mulberry32). */
-function random(seed: number) {
-  let s = seed;
-  const next = () => {
-    s = (s + 0x6d2b79f5) | 0;
-    let t = Math.imul(s ^ (s >>> 15), 1 | s);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-  return { next, pick: <T>(list: readonly T[]) => list[Math.floor(next() * list.length)]! };
-}
-type Random = ReturnType<typeof random>;
 
 const NAMES = ["Dana Whitlow", "Marcus Oyelaran", "Priya Raman", "Tom Beckwith", "Lucia Ferrante", "Andre Novak", "Grace Lindqvist",
   "Owen Tranter", "Hana Sato", "Bill Cardew", "Nadia Farouk", "Ruth Amsel", "Jorge Pineda", "Kelly Strand", "Sam Iverson"];

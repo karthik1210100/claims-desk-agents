@@ -4,9 +4,15 @@
   "type": "module",
   "license": "MIT",
   "description": "Four coordinated agents that work an insurance claim inside a fixed budget and never pay without a person.",
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "db": "scripts/db.sh"
+  },
   "dependencies": {
     "@opentelemetry/api": "^1.10.0",
     "@opentelemetry/otlp-transformer": "^0.302.0",
+    "@opentelemetry/resources": "^3.1.2",
     "@opentelemetry/sdk-trace-base": "^2.12.1",
     "zod": "^4.6.7"
   },
