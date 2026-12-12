@@ -1,0 +1,17 @@
+{
+  "name": "claims-desk-agents",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "description": "Four coordinated agents that work an insurance claim inside a fixed budget and never pay without a person.",
+  "dependencies": {
+    "@opentelemetry/api": "^1.10.0",
+    "@opentelemetry/otlp-transformer": "^0.302.0",
+    "@opentelemetry/sdk-trace-base": "^2.12.1",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "typescript": "^7.0.2"
+  }
+}
