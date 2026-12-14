@@ -11,7 +11,7 @@ export const REASONS: Record<Reason, string> = {
   incident_unclear: "The date, the car or the cause is not clear",
   documents_disagree: "The documents contradict each other or name another car",
   estimate_does_not_add_up: "The estimate's lines do not add up to its total",
-  estimate_above_table: "Hours, a part or the labor rate are above the cost table",
+  estimate_above_table: "Hours, a price or the labor rate are above the cost table, or a part appears more often than a car has it",
   possible_duplicate: "This may be the same incident as an earlier claim",
   damage_does_not_fit: "The repairs do not fit the place that was hit",
   policy_not_in_force: "The policy was not in force on the day",
@@ -33,16 +33,14 @@ export const UNCHECKED: Record<Unchecked, string> = {
 };
 
 export const ENDINGS: Record<Ending, string> = {
-  paid: "Paid after a person approved",
-  declined: "Declined after a person approved",
-  returned_by_person: "Returned by the person",
+  // "After approval", not "after a person approved": in the recorded runs a script approves everything.
+  paid: "Paid after approval",
+  declined: "Declined after approval",
+  returned_by_person: "Turned down at approval. Nothing was paid or declined",
   handed_to_person: "Handed to a person",
 };
 
 export const usd = (cents: number) => (cents / 100).toLocaleString("en-US", { style: "currency", currency: "USD" });
-
-/** Document text for a terminal. Control and invisible characters could hide or rewrite what the approver sees. */
-export const plain = (text: string) => text.replace(/[\p{Cc}\p{Cf}]/gu, "?");
 
 export const headline = (draft: Draft) =>
   draft.action === "pay" ? `Pay ${usd(draft.payoutCents)}` : draft.action === "decline" ? "Decline the claim" : "Hand the claim to a person";

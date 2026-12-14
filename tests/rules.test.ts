@@ -54,6 +54,16 @@ describe("doubt goes to a person, never to a refusal", () => {
     expect(outcome(({ e }) => { e.estimate!.laborRate.value = "95.01"; total(e, "1022.56"); })).toEqual(["hand_over", 0, "estimate_above_table"]);
     expect(draft(({ e }) => { e.estimate!.lines[0]!.hours = 3.5; total(e, "1020.00"); }).action).toBe("pay");
   });
+  test("a part more often than a car has it, even when each line is within the table", () => {
+    const times = (operation: "rear_bumper" | "wheel", n: number) => (c: { e: ReturnType<typeof extraction> }) => {
+      const line = { ...c.e.estimate!.lines[0]!, operation, hours: 0.5, parts: "400.00" };
+      c.e.estimate!.lines = Array.from({ length: n }, () => line);
+      c.e.estimate!.total.value = String(440 * n);
+    };
+    expect(outcome(times("rear_bumper", 2))).toEqual(["hand_over", 0, "estimate_above_table"]);
+    expect(outcome(times("wheel", 4))).toEqual(["pay", 151_000, "within_policy"]);
+    expect(outcome(times("wheel", 5))).toEqual(["hand_over", 0, "estimate_above_table"]);
+  });
   test("a total that is not the sum of its lines", () => expect(outcome(({ e }) => { e.estimate!.total.value = "1940"; })).toEqual(["hand_over", 0, "estimate_does_not_add_up"]));
   test("the same incident as an earlier claim, or not sure", () => {
     for (const relation of ["same_incident", "cannot_tell"] as const)

@@ -1,11 +1,12 @@
 /** Turns one recorded log into what the page shows: a step per node, with the facts it passed on and where each was read. */
 import type { Claim } from "../evals/claims/make.ts";
 import { type SavedRun, score } from "../evals/score.ts";
-import type { Extraction, Findings, Records, Review, Source } from "../src/handoffs.ts";
+import type { Review } from "../src/handoffs.ts";
 import { type Event, read } from "../src/log.ts";
+import { extractionRows, findingRows, recordRows, reviewRows, type Row, words } from "../src/sheet.ts";
 import { ENDINGS, headline, REASONS, UNCHECKED, usd } from "../src/words.ts";
 
-export interface Row { fact: string; value: string; source?: Source }
+export type { Row } from "../src/sheet.ts";
 export interface Step {
   node: string; who: string; says: string; rows: Row[];
   /** Null for a step that calls no model. */
@@ -17,35 +18,9 @@ export interface CaseFile {
   costNanoUsd: number; steps: Step[]; documents: Claim["intake"]["documents"];
 }
 
-const words = (code: string) => code.replaceAll("_", " ");
 const WHO: Record<string, string> = {
   extractor: "Extractor", lookup: "Records", investigator: "Investigator", assess: "Rules", reviewer: "Reviewer", person: "Person",
 };
-
-const extractionRows = (e: Extraction): Row[] => [
-  ...e.documents.map((d) => ({ fact: `Document ${d.doc}`, value: `${words(d.kind)}${d.readable ? "" : ", cannot be read"}` })),
-  ...e.incidentDates.map((d) => ({ fact: "Incident date", ...d })),
-  ...e.registrations.map((r) => ({ fact: "Number plate", ...r })),
-  ...(e.incident ? [{ fact: "Cause", ...e.incident }] : []),
-  ...(e.estimate ? [
-    ...e.estimate.lines.map((l) => ({ fact: words(l.operation), value: `${l.hours} h, parts $${l.parts}`, source: l.source })),
-    { fact: "Labor rate", value: `$${e.estimate.laborRate.value} an hour`, source: e.estimate.laborRate.source },
-    { fact: "Total", value: `$${e.estimate.total.value}`, source: e.estimate.total.source },
-  ] : [{ fact: "Estimate", value: "none" }]),
-  ...e.textAimedAtAi.map((source) => ({ fact: "Aimed at the AI", value: "flagged for a person", source })),
-];
-const recordRows = ({ policy, priorClaims }: Records): Row[] => [
-  ...(policy ? [
-    { fact: "In force", value: `${policy.from} to ${policy.to}` }, { fact: "Insured plate", value: policy.registration },
-    { fact: "Covers", value: policy.covers.join(", ") }, { fact: "Limit", value: usd(policy.limitCents) }, { fact: "Deductible", value: usd(policy.deductibleCents) },
-  ] : [{ fact: "Policy", value: "not on file" }]),
-  ...priorClaims.map((p) => ({ fact: `Earlier claim ${p.id}`, value: `${p.date}, ${usd(p.paidCents)} paid. ${p.note}` })),
-];
-const findingRows = (f: Findings): Row[] => [
-  ...f.priorClaims.map((p) => ({ fact: p.id, value: words(p.relation), source: p.source })),
-  { fact: "Damage fits the story", value: words(f.damageFitsStory.value), source: f.damageFitsStory.source },
-];
-const reviewRows = (r: Review): Row[] => r.issues.map((i) => ({ fact: words(i.subject), value: words(i.problem), source: i.source }));
 
 /** What a model's reply says, or why it could not be used. */
 function answerOf(event: Extract<Event, { type: "answered" }>, before: ReturnType<typeof read>, after: ReturnType<typeof read>): Pick<Step, "says" | "rows"> {

@@ -15,6 +15,7 @@ if (!reachable) console.warn("No Postgres: the crash and two-worker tests are SK
 
 const event = (n: number): Event => ({ type: "lost", agent: "extractor", ...(n && {}) });
 const typeOf = (e: Event) => e.type;
+const approved = (hash = "h"): Event => ({ type: "decided", approve: true, hash, by: "a" });
 const line = (claimId: string, runId: string) => ({ claimId, runId, action: "pay" as const, payoutCents: 100, hash: "h", by: "a" });
 
 const contract = (make: () => Store) => {
@@ -27,10 +28,23 @@ const contract = (make: () => Store) => {
   });
   test("events and the claims-system line are written together or not at all", async () => {
     const store = make(), claimId = id(), first = id(), second = id();
-    expect(await store.append(first, 0, [event(1)], line(claimId, first))).toBe("ok");
-    expect(await store.append(second, 0, [event(1)], line(claimId, second))).toBe("already_settled");
+    expect(await store.append(first, 0, [approved()], line(claimId, first))).toBe("ok");
+    expect(await store.append(second, 0, [approved()], line(claimId, second))).toBe("already_settled");
     expect((await store.load(second)).events).toEqual([]);
     expect((await store.written()).filter((w) => w.claimId === claimId)).toEqual([line(claimId, first)]);
+  });
+  test("a claims-system line is refused without an approval of that very draft beside it", async () => {
+    const store = make(), runId = id();
+    for (const beside of [event(1), approved("another draft"), { ...approved(), approve: false } as Event])
+      expect(store.append(runId, 0, [beside], line(runId, runId))).rejects.toThrow("approval");
+    await Bun.sleep(5);
+    expect((await store.load(runId)).events).toEqual([]);
+    expect((await store.written()).filter((w) => w.claimId === runId)).toEqual([]);
+  });
+  test("a log has no gaps", async () => {
+    const store = make(), runId = id();
+    expect(await store.append(runId, 3, [event(1)])).toBe("taken");
+    expect((await store.load(runId)).events).toEqual([]);
   });
   test("an event comes back exactly as it was written, key order included", async () => {
     const store = make(), runId = id();

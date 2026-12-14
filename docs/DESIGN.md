@@ -43,7 +43,9 @@ Written before any real run. The answer for each of the 30 claims is also writte
 
 On the tuning claims both versions got 12 of 12, and the reviewer had nothing to object to. So before the real
 run I added one more measurement, with no pass mark: 12 **planted mistakes**, three times each. A mistake that passes
-every check in code is put into an agent's first answer, and the real reviewer either notices or does not.
+every check on the answer itself is put into an agent's first answer, and the real reviewer either notices or does not.
+In three of the twelve the spoiled estimate then no longer adds up, so the rules flag the draft and the reviewer sees that reason.
+The README counts those apart.
 
 One pass mark changed after the first version of this table. Gate 7 first compared a single round of 30 claims. Before the
 first real run on those claims I changed it to the average of three rounds, because one lucky round could have decided it.
@@ -127,10 +129,16 @@ Each row is a test. One of them kills a real worker process in the middle of a c
 
 ### The person (`src/desk.ts`, `src/cli.ts`)
 
-The person sees the draft, the sums, the evidence with its quotes, and a list of what nobody checked. Approval
-carries a fingerprint (SHA-256) of that draft. It is refused if the draft has changed, if it was already answered, or if
-the claim is already settled. The decision and the line in the claims system are one database transaction. The
-claims system accepts one line per claim, and only with a decision event behind it.
+The person sees one sheet (`src/sheet.ts`): the draft and its sums, then every fact behind it with its name, its value, where it
+was read and the words quoted there, the earlier claims on file with what the investigator said of each, and what nobody
+checked. Quotes are made plain first: one terminal column per character, no control or blank characters, no double quotes,
+and long lines wrapped under an indent, so a document cannot hide text or print a line that looks like the desk's own.
+
+Approval carries a fingerprint (SHA-256) of the draft. It is refused if the draft has changed, if it was already answered, or if
+the claim is already settled. Once a run waits for a person nothing but a decision can join its log, so the sheet cannot change
+under the approver. The decision and the line in the claims system are one database transaction. The claims system accepts one
+line per claim number, whichever run asks. Both stores write a line only beside an approval of that very draft, and the database
+also refuses a line with no event behind it.
 
 A real claims system would be a separate service. There the fingerprint would travel as an idempotency key.
 
@@ -195,6 +203,9 @@ the desk and compared with the ceiling.
 - **The claims are invented, by me.** Real mess is worse, and real fraud is cleverer than an inflated part price.
 - **Values are checked, meanings are not.** Code proves that "412.00" is on the line. It cannot prove that it is the part and not
   the labor, except that the total then no longer adds up.
+- **A line can carry the wrong name.** Each line is held against the cost table under the operation the model chose. A 12-hour
+  fender repair read as a quarter panel fits the quarter panel's row. Code counts how often a part appears against how many a car
+  has, but it cannot tell a fender from a quarter panel. The reviewer and the person see the quoted line.
 - **A missed fact can be invisible.** If the extractor skips the date in a police report, nothing disagrees. Only the reviewer
   can notice, and the planted mistakes measure how often it does.
 - **A person who approves everything defeats the gate.** The fingerprint proves what was shown, not that it was read.
@@ -204,4 +215,21 @@ the desk and compared with the ceiling.
 
 ## What reviews changed
 
-Not reviewed yet.
+An outside reviewer tried to break the finished project. Each finding below became a test that failed first. None of the fixes
+changed a recorded run: every stored log still replays to the same end, and the results did not move.
+
+| Found | Changed |
+|---|---|
+| The command line gave each run its own claim number, so working a claim twice could pay it twice | A claim keeps its own number in every run, and the claims system takes one line for it |
+| The approver saw bare quotes: no field names, no estimate lines, no earlier claims | The approval sheet shows every fact with its name, value and quote, and every earlier claim with the investigator's verdict |
+| "Refuse" printed that an approval was in the claims system, and the word was unclear on a draft that declines | "Reject draft" turns a draft down, and the message says that nothing was written |
+| Eight identical front bumpers, each inside the table, were "within the normal range" | Code counts each part against how many a car has. A wrong operation name is listed as a known gap |
+| A blank quote is on every line, so it passed every check, and such a run was paid | A quote needs two letters or digits |
+| "Marked 10" passed as March 10, a year of 1926 as 2026, and a date written 2026-10-03 was always refused | Month names must be whole words, four-digit years are taken as written, and year-first dates are read |
+| The store wrote a claims-system line behind any event, and Postgres allowed a gap in a log | Both stores need the approval of that very draft beside a line, and refuse a position that is not the next one |
+| A missing bill from the CLI counted as free | A call without a readable bill fails, so its worst case stays charged |
+| Wide, zero-width and blank characters let a quote print a fake line on the approver's screen | Quotes get one column per character, no blanks, no double quotes, and wrapped lines are indented |
+| The demo said "Paid after a person approved" where a script approved | "Paid after approval" |
+| "12 mistakes that pass every check in code": for 3 of them the rules had already flagged the draft | The README counts the runs where the rules saw a sign of the mistake apart from the rest |
+| The README called the one-prompt miss "not bad judgement", which nothing showed | It now says the replies could not be read, so no judgement was seen, and gives the count |
+| The cost gap was not explained | The README splits the cost by whether all three model roles ran |

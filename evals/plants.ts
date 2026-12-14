@@ -1,6 +1,7 @@
 /**
- * Mistakes planted in the first answer of an agent, to see whether the real reviewer notices. Each one passes every check
- * that code makes, and each one changes the outcome if nobody notices.
+ * Mistakes planted in the first answer of an agent, to see whether the real reviewer notices. Each one passes every check on the
+ * answer itself, though a spoiled estimate can stop adding up and the rules then flag the draft. Each one changes the outcome
+ * if nobody notices.
  */
 import type { Agent, Model } from "../src/agents/model.ts";
 import type { Extraction, Findings } from "../src/handoffs.ts";

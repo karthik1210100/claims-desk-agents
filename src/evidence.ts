@@ -26,7 +26,7 @@ export function check<A extends Agent>(agent: A, reply: unknown, facts: Facts): 
   walk(parsed.data, "", (source, at) => {
     const line = lineOf(source);
     if (line === undefined) report(at, "no_such_line");
-    else if (!squash(line).includes(squash(source.quote))) report(at, "quote_not_on_line");
+    else if (!saysSomething(source.quote) || !squash(line).includes(squash(source.quote))) report(at, "quote_not_on_line");
   });
   const shows = (at: string, source: Source, test: (line: string) => boolean) => {
     const line = lineOf(source);
@@ -73,6 +73,8 @@ function walk(value: unknown, at: string, visit: (source: Source, at: string) =>
 
 /** Spacing does not matter, and the prompt shows "<" as "‹". */
 const squash = (text: string) => text.replaceAll("‹", "<").replace(/\s+/g, " ").trim();
+/** Blanks and dashes are on nearly every line, so a quote shows something only with two letters or digits in it. */
+const saysSomething = (quote: string) => (quote.match(/[\p{L}\p{N}]/gu) ?? []).length >= 2;
 const sameSet = (a: string[], b: string[]) => a.length === b.length && new Set(a).size === a.length && a.every((id) => b.includes(id));
 
 const FRACTIONS: Record<string, string> = { "¼": ".25", "½": ".5", "¾": ".75" };
@@ -82,17 +84,20 @@ function showsNumber(line: string, value: number) {
 }
 
 const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec";
+/** A whole month name or its usual short form, so that "Marked 10" or "Decided 4" is not a date. */
+const MONTH = "\\b(jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)\\b\\.?";
 const DATE_STYLES = [
+  { style: /(\d{4})[/.-](\d{1,2})[/.-](\d{1,2})/g, order: ["y", "m", "d"] },
   { style: /(\d{1,2})[/.-](\d{1,2})[/.-](\d{2,4})/g, order: ["m", "d", "y"] },
-  { style: new RegExp(`(${MONTHS})[a-z]*\\.? (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?`, "gi"), order: ["m", "d", "y"] },
-  { style: new RegExp(`(\\d{1,2})(?:st|nd|rd|th)?(?: of)? (${MONTHS})[a-z]*\\.?(?:,? (\\d{4}))?`, "gi"), order: ["d", "m", "y"] },
+  { style: new RegExp(`${MONTH} (\\d{1,2})(?:st|nd|rd|th)?(?:,? (\\d{4}))?`, "gi"), order: ["m", "d", "y"] },
+  { style: new RegExp(`(\\d{1,2})(?:st|nd|rd|th)?(?: of)? ${MONTH}(?:,? (\\d{4}))?`, "gi"), order: ["d", "m", "y"] },
 ];
-/** A date with no year is taken to be in the year the claim arrived. */
+/** A date with no year is taken to be in the year the claim arrived. A two-digit year is in this century, a four-digit one is as written. */
 function showsDate(line: string, iso: string, receivedOn: string) {
   return iso.length > 0 && DATE_STYLES.some(({ style, order }) => [...line.matchAll(style)].some((found) => {
     const part = Object.fromEntries(order.map((name, i) => [name, found[i + 1]]));
     const month = MONTHS.split("|").indexOf(part.m!.toLowerCase().slice(0, 3)) + 1 || Number(part.m);
-    const year = part.y ? part.y.slice(-2) : receivedOn.slice(2, 4);
-    return iso === `20${year}-${String(month).padStart(2, "0")}-${part.d!.padStart(2, "0")}`;
+    const year = !part.y ? receivedOn.slice(0, 4) : part.y.length === 2 ? `20${part.y}` : part.y;
+    return iso === `${year}-${String(month).padStart(2, "0")}-${part.d!.padStart(2, "0")}`;
   }));
 }

@@ -1,5 +1,5 @@
 /** The decision and all of the money maths. No model takes part in anything in this file. */
-import type { Extraction, Findings, Intake, Records, Source } from "./handoffs.ts";
+import type { Extraction, Findings, Intake, Operation, Records, Source } from "./handoffs.ts";
 
 /** In the order a person would want to hear them. */
 const HAND_OVER = ["unreadable_document", "missing_document", "text_aimed_at_ai", "policy_not_found", "incident_unclear", "documents_disagree",
@@ -20,6 +20,11 @@ export interface Draft {
   evidence: Source[];
   notChecked: Unchecked[];
 }
+
+/** How many of a part one car has; one when not listed. A fact about cars, not a price, so it is not in the insurer's cost table. */
+const MOST_PER_CAR: Partial<Record<Operation, number>> = {
+  headlight: 2, tail_light: 2, front_fender: 2, front_door: 2, rear_door: 2, quarter_panel: 2, door_mirror: 2, door_glass: 4, wheel: 4, paint_panel: 12,
+};
 
 export const toCents = (money: string) => Math.round(Number(money) * 100);
 const different = (values: string[]) => new Set(values).size > 1;
@@ -50,9 +55,11 @@ export function assess(intake: Intake, records: Records | undefined, e: Extracti
     add("not_covered", !!e.incident && !policy.covers.includes(e.incident.value));
     // A garage may round each line, so a cent per line is not a disagreement.
     add("estimate_does_not_add_up", Math.abs(estimateCents - toCents(estimate.total.value)) > estimate.lines.length);
+    // Each line is held against the table on its own, and the number of lines for one part against the car.
+    const times = (operation: Operation) => estimate.lines.filter((l) => l.operation === operation).length;
     add("estimate_above_table", rate > records.maxLaborRateCents || estimate.lines.some((l) => {
       const cost = records.costs[l.operation];
-      return !cost || l.hours > cost.maxHours || toCents(l.parts) > cost.maxPartsCents;
+      return !cost || l.hours > cost.maxHours || toCents(l.parts) > cost.maxPartsCents || times(l.operation) > (MOST_PER_CAR[l.operation] ?? 1);
     }));
     add("limit_used_up", sums.limitLeftCents === 0);
     add("below_deductible", estimateCents <= policy.deductibleCents);

@@ -11,8 +11,15 @@ import { claudeCli } from "./agents/claude-cli.ts";
 import { LIMITS } from "./budget.ts";
 import { decide, open, work } from "./desk.ts";
 import { storedAnswers } from "./replay.ts";
+import { sheet } from "./sheet.ts";
 import { PostgresStore } from "./store.ts";
-import { ENDINGS, headline, plain, REASONS, UNCHECKED, usd } from "./words.ts";
+import { ENDINGS, REASONS } from "./words.ts";
+
+const NOT_DONE = {
+  not_waiting: "Not done: the claim is no longer waiting for a decision. Nothing was written.",
+  changed_since_shown: "Not done: the recommendation changed after it was shown. Nothing was written. Run the desk again.",
+  already_settled: "Not done: this claim is already settled in the claims system. Nothing was written.",
+};
 
 const { positionals: [claimId], values } = parseArgs({ allowPositionals: true, options: { recorded: { type: "boolean", default: false } } });
 const saved = (path: string) => Bun.file(new URL(`../evals/${path}`, import.meta.url));
@@ -23,7 +30,8 @@ if (!claim) throw new Error("Name a claim from C-01 to C-30");
 const store = new PostgresStore(process.env.DATABASE_URL ?? "postgres://claims@127.0.0.1:5544/claims");
 await store.migrate();
 const runId = `by-hand-${claimId}${values.recorded ? "-recorded" : ""}`;
-await open(store, runId, { intake: { ...claim.intake, claimId: runId }, plan: "desk", model: "haiku", limits: LIMITS });
+// The claim keeps its own number in every run, so the claims system takes one line for it however often it is worked.
+await open(store, runId, { intake: claim.intake, plan: "desk", model: "haiku", limits: LIMITS });
 
 const state = await work(runId, { store, ...(values.recorded ? await recorded() : { model: claudeCli("haiku"), lookUp: async () => claim.records }) });
 
@@ -36,18 +44,14 @@ else await askPerson();
 await store.close();
 
 async function askPerson() {
-  const draft = state.draft!, sums = draft.sums!, code = state.hash!.slice(0, 6);
-  console.log(`\nRecommendation: ${headline(draft)}`);
-  for (const reason of draft.reasons) console.log(`  ${REASONS[reason]}`);
-  console.log(`  Estimate ${usd(sums.estimateCents)}, deductible ${usd(sums.deductibleCents)}, left of the limit ${usd(sums.limitLeftCents)}`);
-  console.log("\nEvidence");
-  for (const { doc, line, quote } of draft.evidence) console.log(`  ${doc} line ${line}: "${plain(quote)}"`);
-  console.log("\nNobody checked");
-  for (const item of draft.notChecked) console.log(`  ${UNCHECKED[item]}`);
-  const answer = prompt(`\nType ${code} to approve exactly this, or "refuse" to send it back:`)?.trim();
-  if (answer !== code && answer !== "refuse") return console.log("Nothing was decided. The claim is still waiting.");
-  const result = await decide(store, runId, { approve: answer === code, hash: state.hash!, by: "command line" });
-  console.log(result.done ? "Done. The decision is in the log, and an approval is in the claims system." : `Not done: ${result.why}`);
+  const code = state.hash!.slice(0, 6);
+  console.log(`\n${sheet(state)}`);
+  const answer = prompt(`\nType ${code} to approve exactly this, or "reject draft" to turn it down:`)?.trim();
+  if (answer !== code && answer !== "reject draft") return console.log("Nothing was decided. The claim is still waiting.");
+  const approve = answer === code, result = await decide(store, runId, { approve, hash: state.hash!, by: "command line" });
+  if (!result.done) return console.log(NOT_DONE[result.why]);
+  console.log(approve ? "Approved. The decision is in the log, and its line is in the claims system."
+    : "Turned down. Nothing was written to the claims system. The claim now needs to be worked by hand.");
 }
 
 /** The recorded replies that this run has not used yet. */

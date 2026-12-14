@@ -15,6 +15,15 @@ export interface Store {
   written(): Promise<Written[]>;
 }
 
+/** Both stores write a claims-system line only beside the approval of that very draft, in the same write. */
+function mustBeApproved(events: Event[], write?: Written) {
+  if (write && !events.some((e) => e.type === "decided" && e.approve && e.hash === write.hash))
+    throw new Error("A claims-system line needs the approval of that exact draft beside it");
+}
+
+/** A position that is not the next one: someone else wrote it, or the log would get a gap. */
+class Taken extends Error {}
+
 export class MemoryStore implements Store {
   private logs = new Map<string, { events: string[]; at: number }>();
   private lines = new Map<string, Written>();
@@ -25,6 +34,7 @@ export class MemoryStore implements Store {
     return { events: (log?.events ?? []).map((e) => JSON.parse(e) as Event), idleMs: log ? this.now() - log.at : Infinity };
   }
   async append(runId: string, seq: number, events: Event[], write?: Written) {
+    mustBeApproved(events, write);
     const log = this.logs.get(runId) ?? { events: [], at: 0 };
     if (log.events.length !== seq) return "taken";
     if (write && this.lines.has(write.claimId)) return "already_settled";
@@ -56,20 +66,24 @@ export class PostgresStore implements Store {
     return { events: rows.map((r: { body: Event }) => r.body), idleMs: rows.length ? Number(rows.at(-1).idle) : Infinity };
   }
   async append(runId: string, seq: number, events: Event[], write?: Written) {
+    mustBeApproved(events, write);
     try {
       await this.sql.begin(async (tx) => {
+        const [{ count }] = await tx`select count(*)::int as count from events where run_id = ${runId}`;
+        if (count !== seq) throw new Taken();
         for (const [i, event] of events.entries()) await tx`insert into events (run_id, seq, body) values (${runId}, ${seq + i}, ${JSON.stringify(event)}::text::json)`;
         if (write) await tx`insert into claims_system (claim_id, run_id, decided_seq, action, payout_cents, hash, approved_by)
           values (${write.claimId}, ${runId}, ${seq}, ${write.action}, ${write.payoutCents}, ${write.hash}, ${write.by})`;
       });
       return "ok";
     } catch (error) {
+      if (error instanceof Taken) return "taken";
       const { errno, constraint } = error as { errno?: string; constraint?: string };
       if (errno !== "23505") throw error;
       return constraint === "claims_system_pkey" ? "already_settled" : "taken";
     }
   }
-  async written() {
+  async written(): Promise<Written[]> {
     const rows = await this.sql`select * from claims_system order by claim_id`;
     return rows.map((r: Record<string, unknown>) => ({
       claimId: r.claim_id, runId: r.run_id, action: r.action, payoutCents: r.payout_cents, hash: r.hash, by: r.approved_by,

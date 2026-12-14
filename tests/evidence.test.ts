@@ -13,6 +13,13 @@ describe("a fact counts only if its line says so", () => {
   test("a true reading passes, with ½, commas, spaces and capitals allowed for", () => expect(problems(extracted(() => {}))).toEqual([]));
   test("a quote that is not on the line", () =>
     expect(problems(extracted((e) => { e.incident!.source.quote = "A truck hit the front"; }))).toEqual(["incident.source quote_not_on_line"]));
+  test.each(["  ", " \t", "\u2800\u2800", "--"])("a quote that says nothing: %p", (quote) => {
+    const papers = intake();
+    papers.documents[0]!.lines[3] += ` \t \u2800\u2800 --`;
+    const e = extraction();
+    e.incident!.source.quote = quote;
+    expect(problems(check("extractor", e, { intake: papers }))).toEqual(["incident.source quote_not_on_line"]);
+  });
   test("a quote from a neighboring line", () =>
     expect(problems(extracted((e) => { e.incidentDates[0]!.source.line = 2; }))).toContain("incidentDates.0.source quote_not_on_line"));
   test("a document or a line that does not exist", () => {
@@ -28,7 +35,7 @@ describe("a fact counts only if its line says so", () => {
     expect(problems(extracted((e) => { e.incidentDates[0]!.value = "2026-10-04"; }))).toEqual(["incidentDates.0.value value_not_on_line"]);
     expect(problems(extracted((e) => { e.registrations[0]!.value = "4ABC223"; }))).toEqual(["registrations.0.value value_not_on_line"]);
   });
-  test.each(["10/03/2026", "10/3/26", "3 Oct 2026", "October 3, 2026", "Oct 3 2026", "Oct 3rd", "the 3rd of October 2026", "10-03-26"])("reads the date style %s", (style) => {
+  test.each(["10/03/2026", "10/3/26", "3 Oct 2026", "October 3, 2026", "Oct 3 2026", "Oct 3rd", "the 3rd of October 2026", "10-03-26", "2026-10-03", "2026/10/3"])("reads the date style %s", (style) => {
     const papers = intake();
     papers.documents[0]!.lines[2] = `It was ${style}.`;
     const e = extraction();
@@ -36,6 +43,15 @@ describe("a fact counts only if its line says so", () => {
     expect(problems(check("extractor", e, { intake: papers }))).toEqual([]);
   });
 });
+
+test.each([["Marked 10 dents on the roof", "2026-03-10"], ["Decided 4 panels need paint", "2026-12-04"], ["Built 10/03/1926", "2026-10-03"], ["Unit 4-10-03-26", "2026-04-10"]])(
+  "%p does not show the date %s", (text, value) => {
+    const papers = intake();
+    papers.documents[0]!.lines[2] = text;
+    const e = extraction();
+    e.incidentDates[0] = { value, source: { doc: "D1", line: 3, quote: text } };
+    expect(problems(check("extractor", e, { intake: papers }))).toEqual(["incidentDates.0.value value_not_on_line"]);
+  });
 
 describe("an answer must be complete", () => {
   test("a document left out, or listed twice", () => {

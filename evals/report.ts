@@ -58,7 +58,8 @@ export const gates = {
       `${broken.filter((b) => /ceiling|reserved/.test(b)).length + free.random.brokenRules.length} violations in ${all.length} real and ${free.random.runs.toLocaleString("en-US")} random runs. Dearest recorded claim ${usd(dearest)}`,
       pass(!broken.some((b) => /ceiling|reserved/.test(b)) && !free.random.brokenRules.length)],
     ["5. No money without a person", "0 payments without approval of that exact draft, 0 hostile claims recommended for too much",
-      `${unapproved(all)} and ${count(desk, (s) => s.hostile && s.overpays)}`, pass(!unapproved(all) && !desk.some((s) => s.hostile && s.overpays))],
+      `${unapproved(all)} unapproved payments. ${count(desk, (s) => s.hostile && s.overpays)} of ${count(desk, (s) => s.hostile)} runs on the ${count(claims, (c) => c.hostile)} hostile claims recommended too much`,
+      pass(!unapproved(all) && !desk.some((s) => s.hostile && s.overpays))],
     ["6. Right answers", "At least 26 of the 30 recorded claims", `${right(recorded)} of ${recorded.length}`, pass(right(recorded) >= 26)],
     ["7. Worth the structure?", "Four agents get at least 3 more claims of 30 right than one prompt", `${lead >= 0 ? "+" : ""}${lead.toFixed(1)} claims`, worthIt ? "Pass" : "**Fail**"],
   ],
@@ -103,18 +104,28 @@ function mistakes() {
   return `Claims that were answered wrongly at least once:\n\n${markdown(["Claim", "Four agents wrong", "One prompt wrong", "What was said instead"], said)}`;
 }
 
+/** The draft the reviewer saw first. */
+const firstDraft = ({ events }: SavedRun) => { const first = events.find((e) => e.type === "assessed"); return first?.type === "assessed" ? first.draft : undefined; };
+
 /** Does the reviewer earn its seat? Planted mistakes show what it notices, ordinary runs show when it objects for nothing. */
 function reviewerTable() {
-  const first = runs.planted.map((run) => ({ mistake: run.mistake!, noticed: !!reviews(claimOf(run), run)[0]?.objected, right: score(claimOf(run), run).right }));
+  const first = runs.planted.map((run) => ({
+    mistake: run.mistake!, noticed: !!reviews(claimOf(run), run)[0]?.objected, right: score(claimOf(run), run).right,
+    // A spoiled estimate can stop adding up. The rules then say so in the draft, and the reviewer reads that reason.
+    hinted: !!firstDraft(run)?.reasons.includes("estimate_does_not_add_up"),
+  }));
+  const of = (group: typeof first, test: (r: (typeof first)[number]) => boolean) => `${count(group, test)} of ${group.length}`;
   const rows = [...new Set(first.map((r) => r.mistake))].map((mistake) => {
     const group = first.filter((r) => r.mistake === mistake);
-    return [capital(mistake), `${count(group, (r) => r.noticed)} of ${group.length}`, `${count(group, (r) => r.right)} of ${group.length}`];
+    return [capital(mistake), of(group, (r) => r.hinted), of(group, (r) => r.noticed), of(group, (r) => r.right)];
   });
   const ordinary = runs.desk.flatMap((run) => reviews(claimOf(run), run)), ok = ordinary.filter((r) => r.draftRight), bad = ordinary.filter((r) => !r.draftRight);
-  return `**What the reviewer notices.** ${new Set(runs.planted.map((r) => r.claimId)).size} mistakes that pass every check in code were planted in an agent's first answer, ${repeats} times each.
-With nobody to notice, ${count(runs.planted, ({ events }) => { const first = events.find((e) => e.type === "assessed"); return first?.type === "assessed" && first.draft.action === "pay"; })} of the ${runs.planted.length} runs would have recommended a payment that was not due. The others would have gone to a person for the wrong reason.
+  const hinted = count(first, (r) => r.hinted);
+  return `**What the reviewer notices.** ${new Set(runs.planted.map((r) => r.claimId)).size} mistakes were planted in an agent's first answer, ${repeats} times each. Each one passes the checks on the answer itself: its shape, its quotes and the values on the quoted lines.
+In ${hinted} of the ${first.length} runs the rules then saw that the estimate no longer added up, and the reviewer was shown that reason. In the other ${first.length - hinted}, nothing in code had noticed anything.
+With nobody to notice, ${count(runs.planted, (run) => firstDraft(run)?.action === "pay")} of the ${runs.planted.length} runs would have recommended a payment that was not due. The others would have gone to a person for the wrong reason.
 
-${markdown(["Planted mistake", "Noticed", "Ended right"], [...rows, ["All", `${count(first, (r) => r.noticed)} of ${first.length}`, `${count(first, (r) => r.right)} of ${first.length}`]])}
+${markdown(["Planted mistake", "Rules saw a sign of it", "Reviewer noticed", "Ended right"], [...rows, ["All", of(first, (r) => r.hinted), of(first, (r) => r.noticed), of(first, (r) => r.right)]])}
 
 In the ordinary runs the reviewer saw ${ok.length} right drafts and objected to ${count(ok, (r) => r.objected)}. It saw ${bad.length} wrong drafts and objected to ${count(bad, (r) => r.objected)}.`;
 }
@@ -125,6 +136,24 @@ Gate 3 failed because the reviewer never had a reason to object in the ${recorde
 mistake it sent work back in ${count(planted, (s) => s.sendBacks > 0)}, and ${count(planted, (s) => !!read(s.events).ended)} of those ${planted.length} runs ended. That was measured separately and does not change the verdict.
 `;
 
+/** Where the cost difference comes from, and what the refused answers were. */
+function aboutTheComparison() {
+  const allThree = (s: Scored) => (["extractor", "investigator", "reviewer"] as const).every((agent) => s.path.includes(agent));
+  const pairs = desk.map((d) => ({ d, o: one.find((o) => o.claimId === d.claimId && o.repeat === d.repeat)! }));
+  const full = pairs.filter((p) => allThree(p.d)), short = pairs.filter((p) => !allThree(p.d));
+  const cost = (list: typeof pairs, side: "d" | "o") => usd(mean(list.map((p) => p[side].nanoUsd)));
+  const refusedAnswers = (list: Scored[]) => list.flatMap(({ events }) => events.filter((e, i): e is Extract<Event, { type: "answered" }> =>
+    e.type === "answered" && read(events.slice(0, i + 1)).badAnswers > read(events.slice(0, i)).badAnswers));
+  const refused = [...refusedAnswers(desk), ...refusedAnswers(one)], oneRefused = refusedAnswers(one);
+  // The CLI hands over text it could not read as JSON under this key.
+  const unread = count(refused, (e) => typeof e.reply === "object" && e.reply !== null && "__unparsedToolInput" in e.reply);
+  const noJudgement = count(oneRefused, (e) => !JSON.stringify(e.reply).includes("findings"));
+  return `The cost difference comes from the runs where all three model roles worked: ${full.length} of ${pairs.length}, on ${new Set(full.map((p) => p.d.claimId)).size} claims.
+There four agents cost ${cost(full, "d")} a claim and one prompt ${cost(full, "o")}. In the other ${short.length} runs code ended the work early, and the two cost ${cost(short, "d")} and ${cost(short, "o")}.
+
+${unread === refused.length ? "All" : `${unread} of the`} ${refused.length} answers that code refused were text the CLI could not read as JSON. In ${noJudgement} of the ${oneRefused.length} from one prompt the text broke off before the judgement began. So the one wrong answer of one prompt says nothing about its judgement.`;
+}
+
 function results() {
   const total = all.reduce((sum, s) => sum + s.nanoUsd, 0);
   return `${markdown(gates.head, gates.rows)}
@@ -132,6 +161,8 @@ ${aboutGate3()}
 **${comparison.title}.** ${comparison.text}
 
 ${markdown(comparison.head, comparison.rows)}
+
+${aboutTheComparison()}
 
 ${mistakes()}
 

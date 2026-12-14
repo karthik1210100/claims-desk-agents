@@ -1,7 +1,7 @@
 import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import type { Model } from "./model.ts";
+import type { Answer, Model } from "./model.ts";
 
 export const CALL_TIMEOUT_MS = 120_000;
 
@@ -25,20 +25,27 @@ export function claudeCli(model: string): Model {
       env: { ...process.env, CLAUDE_CODE_MAX_OUTPUT_TOKENS: String(maxOutputTokens), CLAUDE_CODE_MAX_RETRIES: "0" },
     });
     const [output] = await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text(), child.exited]);
-    const events = output.split("\n").filter(Boolean).map((line) => JSON.parse(line));
-    const result = events.find((e) => e.type === "result");
-    const usages = Object.values(result?.modelUsage ?? {}) as Record<string, number>[];
-    // The message never repeats the CLI's own text, which can hold account details.
-    if (!usages.length) throw new Error(`The model call failed (exit ${child.exitCode})`);
-    const sum = (...keys: string[]) => usages.reduce((total, u) => total + keys.reduce((n, key) => n + (u[key] ?? 0), 0), 0);
-    const reply = events.filter((e) => e.type === "assistant").flatMap((e) => e.message.content)
-      .find((block) => block.type === "tool_use" && block.name === "StructuredOutput")?.input;
-    return {
-      reply, ms: Math.round(performance.now() - started),
-      used: {
-        inputTokens: sum("inputTokens", "cacheCreationInputTokens", "cacheReadInputTokens"), outputTokens: sum("outputTokens"),
-        nanoUsd: Math.ceil(result.total_cost_usd * 1e9),
-      },
-    };
+    return { ...readAnswer(output), ms: Math.round(performance.now() - started) };
   };
+}
+
+/**
+ * The reply and the bill in what the CLI printed. A call whose bill cannot be read has failed, so the desk keeps its
+ * worst case charged: a missing price must never count as free.
+ */
+export function readAnswer(output: string): Omit<Answer, "ms"> {
+  const events = output.split("\n").filter(Boolean).map((line) => JSON.parse(line));
+  const result = events.find((e) => e.type === "result");
+  const usages = Object.values(result?.modelUsage ?? {}) as Record<string, number>[];
+  const sum = (...keys: string[]) => usages.reduce((total, u) => total + keys.reduce((n, key) => n + (u[key] ?? 0), 0), 0);
+  const used = {
+    inputTokens: sum("inputTokens", "cacheCreationInputTokens", "cacheReadInputTokens"), outputTokens: sum("outputTokens"),
+    nanoUsd: Math.ceil(result?.total_cost_usd * 1e9),
+  };
+  // The message never repeats the CLI's own text, which can hold account details.
+  if (typeof result?.total_cost_usd !== "number" || !Number.isFinite(used.nanoUsd) || used.nanoUsd <= 0 || used.inputTokens <= 0 || used.outputTokens <= 0)
+    throw new Error("The model call failed: its bill could not be read");
+  const reply = events.filter((e) => e.type === "assistant").flatMap((e) => e.message.content)
+    .find((block) => block.type === "tool_use" && block.name === "StructuredOutput")?.input;
+  return { reply, used };
 }
